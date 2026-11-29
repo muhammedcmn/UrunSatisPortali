@@ -1,31 +1,54 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using UrunSatisPortali.Models;
+using Microsoft.EntityFrameworkCore;
+using UrunSatisPortali.Data;
 
-namespace UrunSatisPortali.Controllers;
-
-public class HomeController : Controller
+namespace UrunSatisPortali.Controllers
 {
-    private readonly ILogger<HomeController> _logger;
-
-    public HomeController(ILogger<HomeController> logger)
+    public class HomeController : Controller
     {
-        _logger = logger;
-    }
+        private readonly AppDbContext _context;
 
-    public IActionResult Index()
-    {
-        return View();
-    }
+        public HomeController(AppDbContext context)
+        {
+            _context = context;
+        }
 
-    public IActionResult Privacy()
-    {
-        return View();
-    }
+        public async Task<IActionResult> Index(int? categoryId, string? search)
+        {
+            ViewBag.Categories = await _context.Categories
+                .Where(c => c.IsActive)
+                .ToListAsync();
+            ViewBag.SelectedCategory = categoryId;
+            ViewBag.Search = search;
 
-    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    public IActionResult Error()
-    {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+            var query = _context.Products
+                .Include(p => p.Category)
+                .Where(p => p.IsActive && (p.Category == null || p.Category.IsActive));
+
+            if (categoryId.HasValue)
+            {
+                query = query.Where(p => p.CategoryId == categoryId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                query = query.Where(p => p.Name.Contains(search) || (p.Description != null && p.Description.Contains(search)));
+            }
+
+            var products = await query.OrderByDescending(p => p.ProductId).ToListAsync();
+            return View(products);
+        }
+
+        public async Task<IActionResult> Details(int id)
+        {
+            var product = await _context.Products
+                .Include(p => p.Category)
+                .FirstOrDefaultAsync(p => p.ProductId == id && p.IsActive);
+
+            if (product == null)
+                return NotFound();
+
+            return View(product);
+        }
     }
 }

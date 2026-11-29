@@ -1,8 +1,241 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@model IEnumerable<UrunSatisPortali.Models.Product>
+@{
+    Layout = null;
+    var categories = ViewBag.Categories as List<UrunSatisPortali.Models.Category> ?? new();
+    int? selectedCategory = ViewBag.SelectedCategory;
+    string? search = ViewBag.Search;
 }
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ürün Satış Portalı - Vitrin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/Home/Index">
+                <i class="bi bi-shop me-2 text-primary"></i>Ürün Satış Portalı
+            </a>
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#cartModal">
+                    <i class="bi bi-cart3 me-1"></i>Sepet: <span id="cartCount" class="badge bg-light text-dark ms-1">0</span>
+                </button>
+                @if (User.Identity != null && User.Identity.IsAuthenticated)
+                {
+                    <span class="text-light small ms-2">
+                        <i class="bi bi-person-circle me-1"></i>@User.Identity.Name
+                    </span>
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <a href="/Admin/Index" class="btn btn-warning btn-sm fw-semibold">
+                            <i class="bi bi-speedometer2 me-1"></i>Yönetim Paneli
+                        </a>
+                    }
+                    <a href="/Auth/Logout" class="btn btn-outline-light btn-sm">Çıkış</a>
+                }
+                else
+                {
+                    <a href="/Account/Register" class="btn btn-outline-info btn-sm">Üye Ol</a>
+                    <a href="/Auth/Login" class="btn btn-outline-light btn-sm">Giriş Yap</a>
+                }
+            </div>
+        </div>
+    </nav>
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+    <div class="bg-primary text-white py-4 mb-4">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-7">
+                    <h2 class="fw-bold mb-1">En Yeni Ürünler, Uygun Fiyatlar</h2>
+                    <p class="mb-0 opacity-75">Elektronik, giyim ve ev yaşam kategorilerindeki güncel ürünleri inceleyin.</p>
+                </div>
+                <div class="col-md-5 mt-3 mt-md-0">
+                    <form method="get" action="/Home/Index" class="d-flex gap-2">
+                        @if (selectedCategory.HasValue)
+                        {
+                            <input type="hidden" name="categoryId" value="@selectedCategory" />
+                        }
+                        <input type="text" name="search" value="@search" class="form-control" placeholder="Ürün adı veya açıklama ara..." />
+                        <button type="submit" class="btn btn-dark px-3"><i class="bi bi-search"></i></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container mb-5">
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <a href="/Home/Index" class="btn btn-sm @(selectedCategory == null ? "btn-dark" : "btn-outline-dark")">
+                Tümü
+            </a>
+            @foreach (var cat in categories)
+            {
+                <a href="/Home/Index?categoryId=@cat.CategoryId"
+                   class="btn btn-sm @(selectedCategory == cat.CategoryId ? "btn-dark" : "btn-outline-dark")">
+                    @cat.Name
+                </a>
+            }
+        </div>
+
+        <div class="row g-4">
+            @foreach (var item in Model)
+            {
+                <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                    <div class="card h-100 shadow-sm border-0">
+                        <img src="@item.ImageUrl" class="card-img-top p-3 bg-white" alt="@item.Name" style="height: 200px; object-fit: contain;">
+                        <div class="card-body d-flex flex-column">
+                            <span class="badge bg-secondary align-self-start mb-2">@item.Category?.Name</span>
+                            <h6 class="card-title fw-bold">@item.Name</h6>
+                            <p class="card-text text-muted small flex-grow-1">@item.Description</p>
+                            <div class="d-flex justify-content-between align-items-center mt-2 mb-3">
+                                <span class="fs-5 fw-bold text-primary">@item.Price.ToString("C2")</span>
+                                <span class="badge bg-light text-dark border">Stok: @item.Stock</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a href="/Home/Details/@item.ProductId" class="btn btn-outline-secondary btn-sm w-50">İncele</a>
+                                <button type="button"
+                                        class="btn btn-success btn-sm w-50 btn-add-cart"
+                                        data-id="@item.ProductId"
+                                        data-name="@item.Name"
+                                        data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        data-image="@item.ImageUrl">
+                                    <i class="bi bi-cart-plus me-1"></i>Sepete Ekle
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Sepet Açılır Penceresi (Modal) -->
+    <div class="modal fade" id="cartModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-cart3 me-2"></i>Alışveriş Sepetim</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="orderSuccessAlert" class="alert alert-success d-none">
+                        <i class="bi bi-check-circle-fill me-2"></i>Siparişiniz başarıyla oluşturuldu!
+                    </div>
+                    <div id="cartItemsContainer"></div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <div class="fs-5 fw-bold">Toplam: <span id="cartTotal" class="text-primary">₺0,00</span></div>
+                    <div class="d-flex gap-2">
+                        <button type="button" id="clearCartBtn" class="btn btn-outline-danger btn-sm">Sepeti Temizle</button>
+                        <button type="button" id="checkoutBtn" class="btn btn-success">Siparişi Tamamla</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let cart = JSON.parse(localStorage.getItem("usp_cart") || "[]");
+
+        function formatTL(val) {
+            return val.toLocaleString("tr-TR", { style: "currency", currency: "TRY" });
+        }
+
+        function saveAndRenderCart() {
+            localStorage.setItem("usp_cart", JSON.stringify(cart));
+            const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
+            $("#cartCount").text(totalQty);
+
+            const container = $("#cartItemsContainer");
+            if (cart.length === 0) {
+                container.html('<p class="text-center text-muted my-4">Sepetinizde henüz ürün bulunmuyor.</p>');
+                $("#cartTotal").text(formatTL(0));
+                return;
+            }
+
+            let html = '<div class="list-group list-group-flush">';
+            let totalPrice = 0;
+
+            cart.forEach((item, index) => {
+                const sub = item.price * item.qty;
+                totalPrice += sub;
+                html += `
+                    <div class="list-group-item d-flex align-items-center justify-content-between gap-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <img src="${item.image}" style="width:48px;height:48px;object-fit:contain;" class="border rounded p-1 bg-white">
+                            <div>
+                                <div class="fw-bold">${item.name}</div>
+                                <small class="text-muted">${formatTL(item.price)} / adet</small>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm btn-qty" data-index="${index}" data-delta="-1">-</button>
+                            <span class="fw-bold px-1">${item.qty}</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm btn-qty" data-index="${index}" data-delta="1">+</button>
+                            <span class="fw-bold text-primary ms-2" style="min-width:90px;text-align:right;">${formatTL(sub)}</span>
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-remove" data-index="${index}"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>`;
+            });
+            html += '</div>';
+            container.html(html);
+            $("#cartTotal").text(formatTL(totalPrice));
+        }
+
+        $(".btn-add-cart").on("click", function () {
+            $("#orderSuccessAlert").addClass("d-none");
+            const id = $(this).data("id");
+            const name = $(this).data("name");
+            const price = parseFloat($(this).data("price"));
+            const image = $(this).data("image");
+
+            const existing = cart.find(x => x.id === id);
+            if (existing) {
+                existing.qty++;
+            } else {
+                cart.push({ id, name, price, image, qty: 1 });
+            }
+            saveAndRenderCart();
+
+            const btn = $(this);
+            const original = btn.html();
+            btn.removeClass("btn-success").addClass("btn-dark").html('<i class="bi bi-check2"></i> Eklendi');
+            setTimeout(() => btn.removeClass("btn-dark").addClass("btn-success").html(original), 900);
+        });
+
+        $(document).on("click", ".btn-qty", function () {
+            const idx = $(this).data("index");
+            const delta = $(this).data("delta");
+            cart[idx].qty += delta;
+            if (cart[idx].qty <= 0) cart.splice(idx, 1);
+            saveAndRenderCart();
+        });
+
+        $(document).on("click", ".btn-remove", function () {
+            const idx = $(this).data("index");
+            cart.splice(idx, 1);
+            saveAndRenderCart();
+        });
+
+        $("#clearCartBtn").on("click", function () {
+            cart = [];
+            saveAndRenderCart();
+        });
+
+        $("#checkoutBtn").on("click", function () {
+            if (cart.length === 0) return;
+            cart = [];
+            saveAndRenderCart();
+            $("#orderSuccessAlert").removeClass("d-none");
+        });
+
+        saveAndRenderCart();
+    </script>
+</body>
+</html>
